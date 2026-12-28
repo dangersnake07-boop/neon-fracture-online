@@ -1,0 +1,11 @@
+ULTRA GLOBAL UPDATE
+- Added four local PBR texture families (grass, concrete, bark, foliage).
+- 4K albedo and 2K normal/roughness maps.
+- Added cinematic post-processing shader.
+- Increased grass instance count from 36,000 to 48,000 and blade height.
+- Increased shadow-map resolution and anisotropic texture filtering.
+- Added F9 ULTRA/PERFORMANCE toggle.
+- Smoothed remote player position/rotation updates in the existing PeerJS P2P flow.
+- Expanded online setup instructions for HTTPS hosting with GitHub Pages.
+
+Preserved the existing single-file game architecture and original game systems; new textures are stored in assets/ and must stay alongside index.html.
