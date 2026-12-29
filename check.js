@@ -2940,48 +2940,56 @@ window.addEventListener('keydown', e=>{
   if(e.code==='KeyN' && game.running) toggleEvening();
   if(e.code==='F9' && game.running) toggleRenderQuality();
 });
-function loadPeerJS() {
-  return new Promise((resolve,reject)=>{
-    if(window.Peer) return resolve();
-    const sc=document.createElement('script'); sc.src='https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js';
-    sc.onload=resolve; sc.onerror=reject; document.head.appendChild(sc);
-  });
+// NEON FRACTURE online transport: WebSocket relay hosted on Render.
+const NF_ONLINE_SERVER = 'wss://neon-fracture-online.onrender.com';
+class NFEmitter {
+  constructor(){ this.handlers={}; }
+  on(name,fn){ (this.handlers[name] ||= []).push(fn); return this; }
+  emit(name,value){ for(const fn of (this.handlers[name]||[])) { try{fn(value);}catch(e){console.error(e);} } }
+}
+class NFRoomConnection extends NFEmitter {
+  constructor(peer){ super(); this.peer=peer; this.open=false; this.__cashoutBound=false; }
+  send(data){ if(!this.open || !this.peer.ws || this.peer.ws.readyState!==WebSocket.OPEN) throw new Error('Онлайн-соединение не открыто'); this.peer.ws.send(JSON.stringify({type:'relay',data})); }
+  _open(){ if(this.open)return; this.open=true; this.emit('open'); }
+  _data(data){ this.emit('data',data); }
+  _close(){ if(!this.open)return; this.open=false; this.emit('close'); }
+  close(){ try{this.peer.ws.send(JSON.stringify({type:'leave'}));}catch(e){} this._close(); }
+}
+class NFOnlinePeer extends NFEmitter {
+  constructor(create,roomCode){ super(); this.destroyed=false; this.ws=null; this.conn=null; this.create=create; this.roomCode=roomCode; this.id=null; this._connect(); }
+  _connect(){
+    const ws=new WebSocket(NF_ONLINE_SERVER); this.ws=ws;
+    ws.addEventListener('open',()=>ws.send(JSON.stringify(this.create?{type:'create'}:{type:'join',room:this.roomCode})));
+    ws.addEventListener('message',ev=>{ let m; try{m=JSON.parse(ev.data);}catch(e){return;}
+      if(m.type==='created'){this.id=m.room; this.emit('open',m.room);}
+      else if(m.type==='joined'){this.id=m.room; if(!this.conn)this.conn=new NFRoomConnection(this); this.emit('joined',m); this.conn._open();}
+      else if(m.type==='peer-joined'){if(!this.conn)this.conn=new NFRoomConnection(this); this.emit('connection',this.conn); this.conn._open();}
+      else if(m.type==='relay'){if(!this.conn){this.conn=new NFRoomConnection(this);this.emit('connection',this.conn);this.conn._open();} this.conn._data(m.data);}
+      else if(m.type==='peer-left'){if(this.conn)this.conn._close(); onlineStatus('Соперник отключился от комнаты');}
+      else if(m.type==='error'){this.emit('error',{type:m.code||'server',message:m.message||'Ошибка сервера'});}
+    });
+    ws.addEventListener('close',()=>{if(this.conn)this.conn._close();if(!this.destroyed)this.emit('disconnected');});
+    ws.addEventListener('error',()=>this.emit('error',{type:'websocket',message:'Не удалось подключиться к Render'}));
+  }
+  connect(){this.conn=new NFRoomConnection(this); return this.conn;}
+  destroy(){this.destroyed=true;try{if(this.ws&&this.ws.readyState===WebSocket.OPEN)this.ws.send(JSON.stringify({type:'leave'}));this.ws.close();}catch(e){}if(this.conn)this.conn._close();}
 }
 function onlineStatus(msg) { const el=document.getElementById('online-status'); if(el) el.textContent=msg; }
 async function setupOnline(create) {
-  onlineIsHost = !!create;
+  onlineIsHost=!!create;
   const room=document.getElementById('room-code'), code=(room.value||'').trim();
-  if (!create && !code) { onlineStatus('Сначала введи код комнаты друга.'); return; }
-  if (onlinePeer) { try { onlinePeer.destroy(); } catch(e) {} onlinePeer=null; onlineConn=null; }
-  if (remoteAvatar) { scene.remove(remoteAvatar); remoteAvatar=null; }
-  onlineStatus('Подключение к серверу приглашений…');
-  try {
-    await loadPeerJS();
-    onlinePeer=new Peer(undefined,{debug:0, reliable:true});
-    onlinePeer.on('open',id=>{
-      onlineStatus(create?'КОМНАТА СОЗДАНА: '+id+' — отправь код другу':'Подключение к комнате…');
-      if(create) room.value=id;
-      else {
-        const conn=onlinePeer.connect(code,{reliable:true, serialization:'json'});
-        onlineConn=conn;
-        bindOnline();
-        conn.on('open',()=>onlineStatus('Соединение установлено. Выберите команду.'));
-      }
-    });
-    onlinePeer.on('connection',c=>{
-      if (onlineConn && onlineConn.open) { try { c.close(); } catch(e) {} return; }
-      onlineConn=c;
-      bindOnline();
-    });
-    onlinePeer.on('disconnected',()=>{
-      onlineStatus('Связь с сигнализацией потеряна — переподключение…');
-      if(onlinePeer&&!onlinePeer.destroyed) onlinePeer.reconnect();
-    });
-    onlinePeer.on('error',e=>{
-      const type=e&&e.type?e.type:'network';
-      onlineStatus('Ошибка онлайн: '+type+' — проверь код комнаты и интернет');
-    });
-  } catch(e) { console.error('PeerJS init failed',e); onlineStatus('Не удалось загрузить онлайн-модуль. Проверь интернет.'); }
+  if(!create&&!code){onlineStatus('Сначала введи код комнаты друга.');return;}
+  if(onlinePeer){try{onlinePeer.destroy();}catch(e){} onlinePeer=null; onlineConn=null;}
+  if(remoteAvatar){scene.remove(remoteAvatar);remoteAvatar=null;}
+  onlineStatus('Подключение к онлайн-серверу Render…');
+  try{
+    onlinePeer=new NFOnlinePeer(!!create,code);
+    onlinePeer.on('open',id=>{onlineStatus('КОМНАТА СОЗДАНА: '+id+' — отправь код другу');room.value=id;});
+    onlinePeer.on('joined',()=>{onlineConn=onlinePeer.conn;bindOnline();onlineStatus('В комнате. Ожидание соперника…');});
+    onlinePeer.on('connection',c=>{if(onlineConn&&onlineConn.open&&onlineConn!==c){c.close();return;}onlineConn=c;bindOnline();});
+    onlinePeer.on('disconnected',()=>onlineStatus('Связь с Render потеряна. Попробуй подключиться снова.'));
+    onlinePeer.on('error',e=>onlineStatus('Ошибка онлайн: '+(e.message||e.type||'network')));
+  }catch(e){console.error('Online init failed',e);onlineStatus('Не удалось подключиться к онлайн-серверу Render.');}
 }
 function createRemoteAvatar() {
   if (remoteAvatar) return remoteAvatar;
