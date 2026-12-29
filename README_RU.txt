@@ -1,27 +1,12 @@
-NEON FRACTURE — ONLINE BUILD
+NEON FRACTURE — GREENFIELD LOBBY UPDATE
 
-ЗАПУСК ЛОКАЛЬНО:
+Запуск:
 1. Распакуйте весь архив в одну папку.
-2. Запустите в папке: python -m http.server 8000
-3. Откройте http://localhost:8000 в Chrome или Edge.
+2. Откройте папку в терминале.
+3. Запустите локальный сервер: python -m http.server 8000
+4. Откройте http://localhost:8000 в Chrome или Edge.
 
-ПУБЛИКАЦИЯ ИГРЫ:
-- Загрузите содержимое папки NEON_FRACTURE_ULTRA в корень GitHub-репозитория.
-- Включите GitHub Pages для ветки main / root.
-- Сохраните папки assets и server.
+Не открывайте index.html отдельно от папки assets: PBR-текстуры должны загружаться по относительным путям.
 
-СЕРВЕР RENDER:
-- Language: Node
-- Root Directory: server
-- Build Command: npm install
-- Start Command: npm start
-- Node 18 или новее.
-- В index.html параметр ONLINE_SERVER_URL должен указывать на URL Render.
-
-ОНЛАЙН 1 НА 1:
-- Оба игрока открывают опубликованную страницу игры.
-- Первый нажимает ОНЛАЙН 1 НА 1 → СОЗДАТЬ и отправляет код.
-- Второй вводит код и нажимает ПОДКЛЮЧИТЬСЯ.
-- После входа второго игрока матч стартует у обоих.
-
-УПРАВЛЕНИЕ: WASD, SHIFT, SPACE, мышь, R, Q/E/F, N, F9, ESC.
+Управление: WASD, SHIFT, SPACE, ЛКМ, ПКМ, R, Q/E/F, N, F9, ESC.
+Онлайн: меню -> ОНЛАЙН 1 НА 1 -> СОЗДАТЬ; отправьте выданный код другу. Друг вводит код и нажимает ПОДКЛЮЧИТЬСЯ. Для онлайн обоим нужен интернет и доступ к PeerJS-сервису.
