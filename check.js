@@ -3052,6 +3052,12 @@ function bindOnline() {
       }
     } else if (d.type === 'damage') {
       if (!player.dead && game.running) playerTakeDamage(Math.max(0, Math.min(180, Number(d.amount)||0)));
+    } else if (d.type === 'nf-team') {
+      // RED/BLUE team choice must be relayed before the match can start.
+      if (d.team === 'red' || d.team === 'blue') {
+        NF.remoteTeam = d.team;
+        if (NF.teamReady) nfBeginMatch();
+      }
     } else if (d.type === 'hello') {
       onlineStatus('СОПЕРНИК НА СВЯЗИ · 1 НА 1');
     } else if (d.type === 'leave') {
